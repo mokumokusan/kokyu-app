@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>呼吸</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#eef3ef;--ink:#1f3a37;--soft:#5f7f79;--orb:#7fb5a8;--ring:#cfe0da;--btn:#1f3a37;--btnt:#eef3ef}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10201e;--ink:#e3efeb;--soft:#86a8a1;--orb:#4f9487;--ring:#264540;--btn:#e3efeb;--btnt:#10201e}}
+:root[data-theme="dark"]{--bg:#10201e;--ink:#e3efeb;--soft:#86a8a1;--orb:#4f9487;--ring:#264540;--btn:#e3efeb;--btnt:#10201e}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;text-align:center}
+.orbwrap{position:relative;width:min(72vw,300px);aspect-ratio:1}
+svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.track{fill:none;stroke:var(--ring);stroke-width:4}
+#prog{fill:none;stroke:var(--orb);stroke-width:4;stroke-linecap:round;stroke-dasharray:628;stroke-dashoffset:628}
+#orb{position:absolute;inset:14%;border-radius:50%;background:var(--orb);opacity:.85;transform:scale(1)}
+#num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(48px,16vw,76px);font-weight:700;color:var(--bg)}
+#phase{font-size:clamp(26px,8vw,36px);font-weight:700;margin:0;min-height:1.3em}
+#sub{margin:0;color:var(--soft);font-size:15px;min-height:1.5em}
+button{font:inherit;font-weight:700;font-size:18px;padding:14px 44px;border:0;border-radius:999px;background:var(--btn);color:var(--btnt);cursor:pointer}
+button:focus-visible{outline:3px solid var(--orb);outline-offset:3px}
+</style>
+</head>
+<body>
+<div class="orbwrap">
+  <svg viewBox="0 0 220 220"><circle class="track" cx="110" cy="110" r="100"/><circle id="prog" cx="110" cy="110" r="100"/></svg>
+  <div id="orb"></div>
+  <div id="num"></div>
+</div>
+<div>
+  <p id="phase">呼吸</p>
+  <p id="sub">鈴の音に合わせて、ゆっくり吐く</p>
+</div>
+<button id="btn">はじめる</button>
+<script>
+var ctx=null,run=0;
+var $=function(i){return document.getElementById(i)};
+var orb=$('orb'),prog=$('prog'),num=$('num'),phase=$('phase'),sub=$('sub'),btn=$('btn');
+
+function bell(f){
+  var t=ctx.currentTime;
+  [[1,1,2.6],[2.76,.35,1.6],[5.4,.15,.9]].forEach(function(p){
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='sine';o.frequency.value=f*p[0];
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(.3*p[1],t+.01);
+    g.gain.exponentialRampToValueAtTime(.0001,t+p[2]);
+    o.connect(g);g.connect(ctx.destination);
+    o.start(t);o.stop(t+p[2]+.1);
+  });
+}
+var jaVoice=null;
+function pickVoice(){try{jaVoice=speechSynthesis.getVoices().filter(function(x){return /^ja/i.test(x.lang)})[0]||null}catch(e){}}
+try{speechSynthesis.onvoiceschanged=pickVoice;pickVoice()}catch(e){}
+function say(txt,vol){
+  try{var u=new SpeechSynthesisUtterance(txt);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.rate=1.1;u.volume=vol===undefined?1:vol;speechSynthesis.speak(u);}catch(e){}
+}
+function wait(ms,id){
+  return new Promise(function(r){setTimeout(r,ms)}).then(function(){if(id!==run)throw 0});
+}
+function anim(scale,sec,ring){
+  orb.style.transition='transform '+sec+'s linear';
+  orb.style.transform='scale('+scale+')';
+  prog.style.transition='stroke-dashoffset '+(ring?sec:0)+'s linear';
+  prog.style.strokeDashoffset=ring?0:628;
+}
+function show(p,s,n){phase.textContent=p;sub.textContent=s;num.textContent=n===undefined?'':n}
+
+async function count(sec,id){
+  for(var r=sec;r>0;r--){num.textContent=r;if(r<sec)say(String(r));await wait(1000,id);}
+  num.textContent='';
+}
+async function settle(id){
+  show('整える','ふつうの呼吸にもどす');
+  anim(1,3,false);
+  await wait(5000,id);
+}
+async function go(){
+  var id=++run;
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume();
+  say(' ',0);
+  btn.textContent='とめる';
+  try{
+    var notes=[440,587,784];
+    for(var i=0;i<3;i++){
+      bell(notes[i]);
+      show('ハー！','息を吐き出す　'+(i+1)+' / 3');
+      anim(.7,1.5,false);
+      await wait(1600,id);
+      anim(1,4,false);
+      await wait(4400,id);
+    }
+    await settle(id);
+    for(var n=10;n<=15;n++){
+      say('はい！');
+      show('吐く',n+'秒かけて、ゆっくり');
+      anim(.4,n,true);
+      await count(n,id);
+      if(n<15)await settle(id);
+    }
+    show('おつかれさま','もう一度やるときは、はじめる');
+    anim(1,1.5,false);
+    finish();
+  }catch(e){}
+}
+function finish(){btn.textContent='はじめる'}
+btn.onclick=function(){
+  if(btn.textContent==='とめる'){
+    run++;try{speechSynthesis.cancel()}catch(e){}
+    show('呼吸','鈴の音に合わせて、ゆっくり吐く');
+    anim(1,.5,false);finish();
+  }else go();
+};
+</script>
+</body>
+</html>
